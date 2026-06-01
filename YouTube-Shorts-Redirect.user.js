@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         YouTube Shorts Redirect
-// @namespace    VitaKaninen
+// @namespace    https://github.com/VitaKaninen
 // @version      1.0.0
 // @description  Sends any YouTube Shorts URL to the standard watch page, so Shorts open in the normal full-size player instead of the vertical Shorts viewer. Covers both directly opened Shorts and in-app navigation.
 // @author       VitaKaninen
