@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Shorts Redirect
 // @namespace    https://github.com/VitaKaninen
-// @version      1.3.0
-// @description  Opens YouTube Shorts in the standard watch page; when YouTube refuses that, turns the Shorts page into a full-window player with normal controls.
+// @version      1.4.0
+// @description  Opens YouTube Shorts in the standard watch page; when YouTube refuses that, keeps the Shorts page but stops looping and scroll-wheel jumps to the next Short.
 // @author       VitaKaninen
 // @match        *://*.youtube.com/*
 // @run-at       document-start
@@ -50,17 +50,7 @@
     return true;
   }
 
-  // ---- big player on the Shorts page
-  const CSS = `
-html[data-ysr-big] [data-ysr-player]{position:fixed!important;top:var(--ysr-top,56px)!important;left:0!important;
-  width:100vw!important;height:calc(100vh - var(--ysr-top,56px))!important;z-index:2100!important;background:#000!important;border-radius:0!important}
-html[data-ysr-big] :has([data-ysr-player]){contain:none!important}
-html[data-ysr-big] [data-ysr-box]{position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
-html[data-ysr-big] [data-ysr-video]{position:absolute!important;inset:0!important;left:0!important;top:0!important;
-  width:100%!important;height:100%!important;object-fit:contain!important}
-html[data-ysr-big] [data-ysr-player] .ytp-chrome-top,html[data-ysr-big] [data-ysr-player] .ytp-chrome-bottom,
-html[data-ysr-big] [data-ysr-player] .ytp-gradient-top,html[data-ysr-big] [data-ysr-player] .ytp-gradient-bottom{display:none!important}`;
-  let styleEl = null;
+  // ---- Shorts page tweaks: no looping, no scroll-wheel jump to the next Short
   let current = null;
 
   // Picks the largest <video> on the page: the Short being shown.
@@ -74,54 +64,52 @@ html[data-ysr-big] [data-ysr-player] .ytp-gradient-top,html[data-ysr-big] [data-
     return best;
   }
 
-  // Puts the native controls back whenever YouTube removes them.
-  const controlsWatch = new MutationObserver(() => {
-    if (current && !current.video.controls) current.video.controls = true;
+  // Nearest ancestor of el that scrolls vertically, below stop.
+  function scrollerOf(el, stop) {
+    for (let e = el; e && e !== stop; e = e.parentElement) {
+      const oy = getComputedStyle(e).overflowY;
+      if ((oy === "auto" || oy === "scroll") && e.scrollHeight > e.clientHeight) return e;
+    }
+    return null;
+  }
+
+  // Turns looping off whenever YouTube turns it back on.
+  const loopWatch = new MutationObserver(() => {
+    if (current && current.video.loop) current.video.loop = false;
   });
 
-  // Enlarges the Short's player to fill the window and gives it the browser's native controls.
-  function bigPlayerOn() {
+  // Applies the tweaks to the Short being shown.
+  function tweaksOn() {
     const video = mainVideo();
     if (!video || (current && current.video === video)) return;
-    bigPlayerOff();
-    const player = video.closest(".html5-video-player") || video.parentElement.parentElement;
-    const box = video.parentElement;
-    if (!styleEl) {
-      styleEl = document.createElement("style");
-      styleEl.textContent = CSS;
-    }
-    if (!styleEl.isConnected) (document.head || document.documentElement).appendChild(styleEl);
-    const head = document.querySelector("#masthead-container, ytd-masthead");
-    const top = head ? Math.round(head.getBoundingClientRect().bottom) : 56;
-    document.documentElement.style.setProperty("--ysr-top", top + "px");
-    player.setAttribute("data-ysr-player", "");
-    box.setAttribute("data-ysr-box", "");
-    video.setAttribute("data-ysr-video", "");
-    video.controls = true;
-    controlsWatch.observe(video, { attributes: true, attributeFilter: ["controls"] });
-    if (typeof player.setLoop === "function") player.setLoop(false);
-    document.documentElement.setAttribute("data-ysr-big", "");
-    current = { video, player, box };
+    tweaksOff();
+    video.loop = false;
+    loopWatch.observe(video, { attributes: true, attributeFilter: ["loop"] });
+    current = { video };
   }
 
-  // Undoes bigPlayerOn.
-  function bigPlayerOff() {
-    document.documentElement.removeAttribute("data-ysr-big");
+  // Undoes tweaksOn.
+  function tweaksOff() {
     if (!current) return;
-    current.player.removeAttribute("data-ysr-player");
-    current.box.removeAttribute("data-ysr-box");
-    current.video.removeAttribute("data-ysr-video");
-    controlsWatch.disconnect();
-    current.video.controls = false;
+    loopWatch.disconnect();
     current = null;
   }
+
+  // Swallows wheel scrolls over the Short; scrollable panels inside it (comments) still scroll.
+  window.addEventListener("wheel", (e) => {
+    if (!current || !shortId()) return;
+    const carousel = scrollerOf(current.video.parentElement, null);
+    if (!carousel || !carousel.contains(e.target) || scrollerOf(e.target, carousel)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, { capture: true, passive: false });
 
   // Re-evaluates the page after any URL or DOM change.
   function check() {
     const id = shortId();
-    if (!id) { bigPlayerOff(); return; }
+    if (!id) { tweaksOff(); return; }
     if (tryWatchPage(id)) return;
-    bigPlayerOn();
+    tweaksOn();
   }
 
   // ---- SPA navigation: re-check on every History API change
@@ -137,8 +125,8 @@ html[data-ysr-big] [data-ysr-player] .ytp-gradient-top,html[data-ysr-big] [data-
 
   // The player appears after load, and some navigations bypass the hooks: follow the DOM.
   new MutationObserver(() => {
-    if (!shortId()) { if (current) bigPlayerOff(); }
-    else if (!current) bigPlayerOn();
+    if (!shortId()) { if (current) tweaksOff(); }
+    else if (!current) tweaksOn();
   })
     .observe(document.documentElement, { childList: true, subtree: true });
 
