@@ -5,6 +5,10 @@
 `ytShortsRedirect:bouncedAt`) and instead turn the Shorts page into a full-window player: the
 player element gets `position:fixed`, the `<video>` gets native `controls`.
 
+**The user's Chrome Tampermonkey loads this file straight from disk** — every save is live in
+their browser at once (no update check), so test the installed script in Chrome directly, and
+never leave a half-edited file on disk.
+
 ## Gotchas (measured 2026-12-09)
 
 - **YouTube's server 303s `/watch?v=<shortId>` to `http://www.youtube.com/shorts/<id>`** for
@@ -20,5 +24,9 @@ player element gets `position:fixed`, the `<video>` gets native `controls`.
   {contain:none}` rule does it. YouTube resets `video.controls` on each new Short → re-set on
   `loadedmetadata`/`playing`. `yt-navigate-finish` did not fire on leaving a Short; the
   MutationObserver handles leaving instead.
+- **YouTube Autoplay Blocker** (sibling script) pauses any play without click intent; before its
+  v0.12.0 the Shorts player was not in its intent selector, so clicking the big player was paused
+  too. A video paused at ~0.2 s on load is that script, not this one. Only this script loads from
+  disk; Autoplay Blocker updates from GitHub.
 - Testing in Chrome: set the mute entry first (`~/.claude/docs/MEDIA.md`). Open Links in New Tab
   swallows feed clicks into tabs outside the Claude tab group — have the user turn it off.

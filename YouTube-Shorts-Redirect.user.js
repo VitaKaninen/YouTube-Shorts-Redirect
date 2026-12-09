@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Shorts Redirect
 // @namespace    https://github.com/VitaKaninen
-// @version      1.2.0
+// @version      1.3.0
 // @description  Opens YouTube Shorts in the standard watch page; when YouTube refuses that, turns the Shorts page into a full-window player with normal controls.
 // @author       VitaKaninen
 // @match        *://*.youtube.com/*
@@ -74,10 +74,10 @@ html[data-ysr-big] [data-ysr-player] .ytp-gradient-top,html[data-ysr-big] [data-
     return best;
   }
 
-  // Puts the native controls back after YouTube resets them on a new Short.
-  function keepControls(e) {
-    if (current && e.target === current.video) e.target.controls = true;
-  }
+  // Puts the native controls back whenever YouTube removes them.
+  const controlsWatch = new MutationObserver(() => {
+    if (current && !current.video.controls) current.video.controls = true;
+  });
 
   // Enlarges the Short's player to fill the window and gives it the browser's native controls.
   function bigPlayerOn() {
@@ -98,8 +98,7 @@ html[data-ysr-big] [data-ysr-player] .ytp-gradient-top,html[data-ysr-big] [data-
     box.setAttribute("data-ysr-box", "");
     video.setAttribute("data-ysr-video", "");
     video.controls = true;
-    video.addEventListener("loadedmetadata", keepControls);
-    video.addEventListener("playing", keepControls);
+    controlsWatch.observe(video, { attributes: true, attributeFilter: ["controls"] });
     if (typeof player.setLoop === "function") player.setLoop(false);
     document.documentElement.setAttribute("data-ysr-big", "");
     current = { video, player, box };
@@ -112,6 +111,7 @@ html[data-ysr-big] [data-ysr-player] .ytp-gradient-top,html[data-ysr-big] [data-
     current.player.removeAttribute("data-ysr-player");
     current.box.removeAttribute("data-ysr-box");
     current.video.removeAttribute("data-ysr-video");
+    controlsWatch.disconnect();
     current.video.controls = false;
     current = null;
   }
